@@ -13,7 +13,9 @@
 <meta name="theme-color" content="#eaf5fb">
 
 <title>みかさの健康手帳</title>
+
 <link rel="apple-touch-icon" href="./C87FF40B-1C49-4EB7-8B1B-9F054C356626.png">
+
 <style>
 
 :root{--ink:#294052;--muted:#6e8492;--line:#dce8ef;--blue:#4c91b8;--pale:#eaf5fb;--red:#b84e55}
@@ -200,7 +202,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <div class="grid">
 
-<div class="field"><label>誕生日</label><input id="pBirthday" type="date" value="2026-07-22"></div>
+<div class="field"><label>誕生日</label><input id="pBirthday" type="date"></div>
 
 <div class="field"><label>性別</label><select id="pSex"><option value="男の子">男の子</option><option value="女の子">女の子</option><option value="不明">不明</option></select></div>
 
@@ -228,7 +230,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <div class="field"><label>受診日</label><input id="vDate" type="date" required></div>
 
-<div class="field"><label>病院名</label><select id="vHospital" required><option value="">病院を選択</option><option value="オリーブ動物医療センター">オリーブ動物医療センター</option><option value="みささぎ動物病院">みささぎ動物病院</option><option value="マックスドッグ&キャットクリニック">マックスドッグ&キャットクリニック</option></select></div>
+<div class="field"><label>病院名</label><input id="vHospital" type="text" placeholder="病院名を入力" required></div>
 
 </div>
 
@@ -336,7 +338,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <div class="field"><label>検査日</label><input id="lDate" type="date" required></div>
 
-<div class="field"><label>病院名</label><select id="lHospital" required><option value="">病院を選択</option><option value="オリーブ動物医療センター">オリーブ動物医療センター</option><option value="みささぎ動物病院">みささぎ動物病院</option><option value="マックスドッグ&キャットクリニック">マックスドッグ&キャットクリニック</option></select></div>
+<div class="field"><label>病院名</label><input id="lHospital" type="text" placeholder="病院名を入力" required></div>
 
 </div>
 
@@ -390,7 +392,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <div class="actions"><button class="primary" id="exportBtn">バックアップを書き出す</button></div>
 
-<div class="field"><label>バックアップから復元</label><input id="importFile" type="file" accept="application/json,.json"><p class="hint">復元は現在の記録に追加します。同じ記録が重複する場合があります。</p></div>
+<div class="field"><label>バックアップから復元</label><input id="importFile" type="file" accept="application/json,.json"><p class="hint">復元は現在の記録に追加します。同じ記録が重複する場合があります。みかさ専用のバックアップのみ読み込めます。</p></div>
 
 </div>
 
@@ -434,7 +436,11 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 'use strict';
 
-const DB_NAME='ohatsuHealthBookNew',STORE='records',DB_VERSION=1;
+const DB_NAME='mikasaHealthBook',STORE='records',DB_VERSION=1;
+
+const PROFILE_KEY='mikasaProfile';
+
+const BACKUP_APP='みかさの健康手帳';
 
 let db,profilePhoto='',calcTarget=null,editingVisitId=null,editingVisitRecord=null;
 
@@ -640,7 +646,7 @@ editingVisitId=record.id;editingVisitRecord=record;
 
 $('vDate').value=record.date||today();
 
-const hospital=$('vHospital');if(record.hospital&&!Array.from(hospital.options).some(o=>o.value===record.hospital)){const option=document.createElement('option');option.value=record.hospital;option.textContent=record.hospital;hospital.append(option);}hospital.value=record.hospital||'';
+$('vHospital').value=record.hospital||'';
 
 $('vInsurer').value=record.insurerPaid??0;$('vPaid').value=record.paid??'';$('vPaid').dataset.manual='yes';
 
@@ -710,7 +716,7 @@ if(insurer+paid!==gross&&!confirm('保険負担額と窓口支払額の合計が
 
 const wasEditing=editingVisitId!==null;const photoFile=$('vPhoto').files[0];const photo=photoFile?await readFile(photoFile):(wasEditing&&editingVisitRecord?editingVisitRecord.photo||'':'');
 
-const record={type:'visit',date:$('vDate').value,hospital:$('vHospital').value,details,subtotal,taxRate:Number($('vTaxRate').value),taxAmount:tax,gross,insurerPaid:insurer,paid,memo:$('vMemo').value,photo};
+const record={type:'visit',date:$('vDate').value,hospital:$('vHospital').value.trim(),details,subtotal,taxRate:Number($('vTaxRate').value),taxAmount:tax,gross,insurerPaid:insurer,paid,memo:$('vMemo').value,photo};
 
 if(wasEditing){record.id=editingVisitId;await put(record);}else{await add(record);}
 
@@ -726,19 +732,19 @@ $('labForm').addEventListener('submit',async e=>{
 
 e.preventDefault();
 
-try{const photo=await readFile($('lPhoto').files[0]);if(!photo){alert('検査結果の画像を選択してください。');return;}await add({type:'lab',date:$('lDate').value,hospital:$('lHospital').value,photo,memo:$('lMemo').value});$('labForm').reset();$('lDate').value=today();$('lPreview').hidden=true;$('lPreview').removeAttribute('src');await refresh();alert('検査画像を保存しました。');}catch(err){console.error(err);alert('画像を保存できませんでした。別の画像で試してください。');}
+try{const photo=await readFile($('lPhoto').files[0]);if(!photo){alert('検査結果の画像を選択してください。');return;}await add({type:'lab',date:$('lDate').value,hospital:$('lHospital').value.trim(),photo,memo:$('lMemo').value});$('labForm').reset();$('lDate').value=today();$('lPreview').hidden=true;$('lPreview').removeAttribute('src');await refresh();alert('検査画像を保存しました。');}catch(err){console.error(err);alert('画像を保存できませんでした。別の画像で試してください。');}
 
 });
 
 $('saveProfile').addEventListener('click',async()=>{
 
-try{if($('pPhoto').files[0])profilePhoto=await readFile($('pPhoto').files[0]);const data={name:$('pName').value,birthday:$('pBirthday').value,sex:$('pSex').value,memo:$('pMemo').value,photo:profilePhoto};localStorage.setItem('ohatsuProfile',JSON.stringify(data));renderProfile();alert('プロフィールを保存しました。');}catch(e){console.error(e);alert('プロフィールを保存できませんでした。');}
+try{if($('pPhoto').files[0])profilePhoto=await readFile($('pPhoto').files[0]);const data={name:$('pName').value,birthday:$('pBirthday').value,sex:$('pSex').value,memo:$('pMemo').value,photo:profilePhoto};localStorage.setItem(PROFILE_KEY,JSON.stringify(data));renderProfile();alert('プロフィールを保存しました。');}catch(e){console.error(e);alert('プロフィールを保存できませんでした。');}
 
 });
 
 function renderProfile(){
 
-try{const p=JSON.parse(localStorage.getItem('ohatsuProfile')||'{}');$('pName').value=p.name||'おはつ';$('pBirthday').value=p.birthday||'2026-07-22';$('pSex').value=p.sex||'男の子';$('pMemo').value=p.memo||'';profilePhoto=p.photo||'';if(profilePhoto){$('pPreview').src=profilePhoto;$('pPreview').hidden=false;$('homeCover').src=profilePhoto;$('homeCover').hidden=false;}else{$('pPreview').hidden=true;$('homeCover').hidden=true;}}catch(e){console.warn(e);}
+try{const p=JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}');$('pName').value=p.name||'みかさ';$('pBirthday').value=p.birthday||'';$('pSex').value=p.sex||'男の子';$('pMemo').value=p.memo||'';profilePhoto=p.photo||'';if(profilePhoto){$('pPreview').src=profilePhoto;$('pPreview').hidden=false;$('homeCover').src=profilePhoto;$('homeCover').hidden=false;}else{$('pPreview').hidden=true;$('homeCover').hidden=true;}}catch(e){console.warn(e);}
 
 }
 
@@ -810,7 +816,7 @@ const records=await all(),vs=records.filter(x=>x.type==='visit'),ls=records.filt
 
 $('exportBtn').addEventListener('click',async()=>{
 
-try{const data={app:'おはつの健康手帳',version:2,exportedAt:new Date().toISOString(),records:await all(),profile:localStorage.getItem('ohatsuProfile')||'{}'};const blob=new Blob([JSON.stringify(data)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ohatsu-healthbook-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}catch(e){alert('バックアップを書き出せませんでした。');}
+try{const data={app:BACKUP_APP,version:2,exportedAt:new Date().toISOString(),records:await all(),profile:localStorage.getItem(PROFILE_KEY)||'{}'};const blob=new Blob([JSON.stringify(data)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mikasa-healthbook-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}catch(e){alert('バックアップを書き出せませんでした。');}
 
 });
 
@@ -818,7 +824,23 @@ $('importFile').addEventListener('change',async e=>{
 
 const f=e.target.files[0];if(!f)return;
 
-try{const d=JSON.parse(await f.text());if(!Array.isArray(d.records))throw Error('形式が違います');for(const x of d.records){const copy={...x};delete copy.id;await add(copy);}if(d.profile)localStorage.setItem('ohatsuProfile',d.profile);renderProfile();await refresh();alert('バックアップを復元しました。現在の記録に追加されています。');}catch(err){console.error(err);alert('バックアップを読み込めませんでした。');}e.target.value='';
+try{
+
+const d=JSON.parse(await f.text());
+
+if(d.app!==BACKUP_APP||!Array.isArray(d.records))throw Error('みかさ専用のバックアップではありません');
+
+if(!confirm('みかさのバックアップを現在の記録に追加しますか？同じ記録が重複する場合があります。')){e.target.value='';return;}
+
+for(const x of d.records){const copy={...x};delete copy.id;await add(copy);}
+
+if(typeof d.profile==='string')localStorage.setItem(PROFILE_KEY,d.profile);
+
+renderProfile();await refresh();alert('みかさのバックアップを復元しました。現在の記録に追加されています。');
+
+}catch(err){console.error(err);alert('バックアップを読み込めませんでした。みかさ専用のバックアップか確認してください。');}
+
+e.target.value='';
 
 });
 
