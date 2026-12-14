@@ -140,6 +140,16 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 .calc-actions button{flex:1}
 
+.hospital-entry{display:flex;gap:8px;align-items:center}
+
+.hospital-entry input{flex:1}
+
+.hospital-list{margin-top:10px}
+
+.hospital-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #edf2f5}
+
+.hospital-row span{overflow-wrap:anywhere}
+
 @media(max-width:420px){.detail-row,.detail-labels{grid-template-columns:minmax(0,1fr) 62px 48px 38px 30px;gap:3px;padding:6px}.detail-row input,.detail-row select{font-size:11px;padding:8px 3px}.detail-row button{font-size:11px;padding:8px 2px}.grid{gap:8px}}
 
 </style>
@@ -212,6 +222,18 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <div class="field"><label>メモ</label><textarea id="pMemo" placeholder="性格・好きなことなど"></textarea></div>
 
+<div class="field">
+
+<label>かかりつけ病院・登録病院</label>
+
+<div class="hospital-entry"><input id="hospitalInput" type="text" placeholder="病院名を入力"><button type="button" class="secondary" id="addHospital">追加</button></div>
+
+<div class="hint">病院名を登録すると、通院記録と血液検査で選択できるようになります。登録内容はプロフィール保存時に保存されます。</div>
+
+<div id="hospitalList" class="hospital-list"><div class="empty">まだ病院は登録されていません。</div></div>
+
+</div>
+
 <button class="primary" id="saveProfile">プロフィールを保存</button>
 
 </div>
@@ -230,7 +252,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <div class="field"><label>受診日</label><input id="vDate" type="date" required></div>
 
-<div class="field"><label>病院名</label><input id="vHospital" type="text" placeholder="病院名を入力" required></div>
+<div class="field"><label>病院名</label><select id="vHospital" required><option value="">プロフィールで病院を登録してください</option></select></div>
 
 </div>
 
@@ -338,7 +360,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <div class="field"><label>検査日</label><input id="lDate" type="date" required></div>
 
-<div class="field"><label>病院名</label><input id="lHospital" type="text" placeholder="病院名を入力" required></div>
+<div class="field"><label>病院名</label><select id="lHospital" required><option value="">プロフィールで病院を登録してください</option></select></div>
 
 </div>
 
@@ -388,7 +410,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
 
 <h2>バックアップ</h2>
 
-<p class="hint">記録と写真をJSONファイルに書き出します。大切な記録なので、定期的にiPhoneの「ファイル」などに保存してください。</p>
+<p class="hint">記録と写真、プロフィール、登録病院をJSONファイルに書き出します。大切な記録なので、定期的にiPhoneの「ファイル」などに保存してください。</p>
 
 <div class="actions"><button class="primary" id="exportBtn">バックアップを書き出す</button></div>
 
@@ -442,7 +464,7 @@ const PROFILE_KEY='mikasaProfile';
 
 const BACKUP_APP='みかさの健康手帳';
 
-let db,profilePhoto='',calcTarget=null,editingVisitId=null,editingVisitRecord=null;
+let db,profilePhoto='',calcTarget=null,editingVisitId=null,editingVisitRecord=null,hospitals=[];
 
 const $=id=>document.getElementById(id);
 
@@ -496,6 +518,32 @@ document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()
 
 const DIAG_ITEMS=['初診料','再診料','診察料','採血料','血液検査','血液生化学検査','尿検査','便検査','レントゲン検査','超音波（エコー）検査','ウイルス検査','注射','点滴','処置','手術','麻酔','お薬・処方料','ワクチン接種','ノミ・ダニ予防','フィラリア予防','駆虫','入院費','入院中の処置・管理費','薬剤費','医療用品・材料費','爪切り・耳掃除','診断書・証明書','その他'];
 
+function loadProfileData(){try{return JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}')||{};}catch(e){return {};}}
+
+function saveProfileData(data){localStorage.setItem(PROFILE_KEY,JSON.stringify(data));}
+
+function normalizeHospitals(list){return [...new Set((Array.isArray(list)?list:[]).map(x=>String(x||'').trim()).filter(Boolean))];}
+
+function renderHospitalList(){
+
+$('hospitalList').innerHTML=hospitals.length?hospitals.map((name,i)=>`<div class="hospital-row"><span>${esc(name)}</span><button type="button" class="danger" data-remove-hospital="${i}">削除</button></div>`).join(''):'<div class="empty">まだ病院は登録されていません。</div>';
+
+$('hospitalList').querySelectorAll('[data-remove-hospital]').forEach(btn=>btn.addEventListener('click',()=>{const i=Number(btn.dataset.removeHospital);const name=hospitals[i];if(!confirm('「'+name+'」を登録病院から削除しますか？過去の通院・検査記録に保存された病院名は残ります。'))return;hospitals.splice(i,1);renderHospitalList();renderHospitalSelectors();}));
+
+}
+
+function renderHospitalSelectors(keepVisit='',keepLab=''){
+
+const populate=(select,keep)=>{const previous=keep||select.value;select.innerHTML='<option value="">病院を選択してください</option>';hospitals.forEach(name=>{const o=document.createElement('option');o.value=name;o.textContent=name;select.append(o);});if(previous&&!hospitals.includes(previous)){const o=document.createElement('option');o.value=previous;o.textContent=previous+'（過去の記録）';select.append(o);}select.value=previous||'';};
+
+populate($('vHospital'),keepVisit);populate($('lHospital'),keepLab);
+
+}
+
+$('addHospital').addEventListener('click',()=>{const name=$('hospitalInput').value.trim();if(!name){alert('病院名を入力してください。');return;}if(hospitals.includes(name)){alert('この病院はすでに登録されています。');return;}hospitals.push(name);$('hospitalInput').value='';renderHospitalList();renderHospitalSelectors();});
+
+$('hospitalInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('addHospital').click();}});
+
 function detailValues(row){const unit=Number(row.querySelector('.detail-unit').value||0);const qty=Number(row.querySelector('.detail-qty').value||0);return {unit,qty,subtotal:Math.round(unit*qty)};}
 
 function addDetailRow(detail=null){
@@ -516,15 +564,7 @@ const remove=document.createElement('button');remove.type='button';remove.textCo
 
 const custom=document.createElement('input');custom.placeholder='その他の内容';custom.className='custom-detail';custom.style.display='none';
 
-if(detail){
-
-const item=String(detail.item||'');
-
-if(DIAG_ITEMS.includes(item))sel.value=item;else if(item){sel.value='その他';custom.value=item;custom.style.display='block';}
-
-if(detail.unitPrice!==undefined){unit.value=detail.unitPrice??'';qty.value=detail.quantity??1;}else{unit.value=detail.amount??'';qty.value='1';}
-
-}
+if(detail){const item=String(detail.item||'');if(DIAG_ITEMS.includes(item))sel.value=item;else if(item){sel.value='その他';custom.value=item;custom.style.display='block';}if(detail.unitPrice!==undefined){unit.value=detail.unitPrice??'';qty.value=detail.quantity??1;}else{unit.value=detail.amount??'';qty.value='1';}}
 
 function updateRow(){const v=detailValues(row);subtotal.textContent=yen(v.subtotal);updateGross();}
 
@@ -538,17 +578,7 @@ row.append(sel,unit,qty,subtotal,remove,custom);$('detailRows').append(row);upda
 
 }
 
-function getDetails(){
-
-return [...$('detailRows').children].map(row=>{
-
-const s=row.querySelector('select'),c=row.querySelector('.custom-detail'),v=detailValues(row);
-
-return {item:s.value==='その他'?(c.value.trim()||'その他'):s.value,unitPrice:row.querySelector('.detail-unit').value===''?null:v.unit,quantity:row.querySelector('.detail-qty').value===''?null:v.qty,amount:row.querySelector('.detail-unit').value===''?null:v.subtotal};
-
-}).filter(x=>x.item||x.amount!==null);
-
-}
+function getDetails(){return [...$('detailRows').children].map(row=>{const s=row.querySelector('select'),c=row.querySelector('.custom-detail'),v=detailValues(row);return {item:s.value==='その他'?(c.value.trim()||'その他'):s.value,unitPrice:row.querySelector('.detail-unit').value===''?null:v.unit,quantity:row.querySelector('.detail-qty').value===''?null:v.qty,amount:row.querySelector('.detail-unit').value===''?null:v.subtotal};}).filter(x=>x.item||x.amount!==null);}
 
 function getSubtotal(){return [...$('detailRows').children].reduce((sum,row)=>sum+detailValues(row).subtotal,0);}
 
@@ -556,31 +586,21 @@ function calculateTax(){return Math.round(getSubtotal()*Number($('vTaxRate').val
 
 function updateGross(){
 
-const subtotal=getSubtotal();
-
-$('vSubtotalDisplay').textContent=yen(subtotal);
+const subtotal=getSubtotal();$('vSubtotalDisplay').textContent=yen(subtotal);
 
 if($('vTaxAmount').dataset.manual!=='yes')$('vTaxAmount').value=String(calculateTax());
 
-const tax=Math.max(0,Math.round(Number($('vTaxAmount').value||0)));
+const tax=Math.max(0,Math.round(Number($('vTaxAmount').value||0)));const gross=subtotal+tax;
 
-const gross=subtotal+tax;
+$('vTaxDisplay').textContent=yen(tax);$('vGrossDisplay').textContent=yen(gross);$('vGross').value=String(gross);
 
-$('vTaxDisplay').textContent=yen(tax);
-
-$('vGrossDisplay').textContent=yen(gross);
-
-$('vGross').value=String(gross);
-
-const insurer=Math.max(0,Number($('vInsurer').value||0));
-
-if($('vPaid').dataset.manual!=='yes')$('vPaid').value=String(Math.max(0,gross-insurer));
+const insurer=Math.max(0,Number($('vInsurer').value||0));if($('vPaid').dataset.manual!=='yes')$('vPaid').value=String(Math.max(0,gross-insurer));
 
 }
 
 function resetVisitForm(){
 
-editingVisitId=null;editingVisitRecord=null;$('visitForm').reset();$('vDate').value=today();$('vInsurer').value='0';$('vPaid').dataset.manual='';$('vTaxRate').value='10';$('vTaxAmount').dataset.manual='';$('vTaxAmount').value='0';$('vPreview').hidden=true;$('vPreview').removeAttribute('src');$('vPhoto').value='';$('detailRows').innerHTML='';addDetailRow();$('visitFormTitle').textContent='通院・医療費を登録';$('visitSaveButton').textContent='通院記録を保存';$('cancelVisitEdit').hidden=true;updateGross();
+editingVisitId=null;editingVisitRecord=null;$('visitForm').reset();$('vDate').value=today();$('vInsurer').value='0';$('vPaid').dataset.manual='';$('vTaxRate').value='10';$('vTaxAmount').dataset.manual='';$('vTaxAmount').value='0';$('vPreview').hidden=true;$('vPreview').removeAttribute('src');$('vPhoto').value='';$('detailRows').innerHTML='';addDetailRow();$('visitFormTitle').textContent='通院・医療費を登録';$('visitSaveButton').textContent='通院記録を保存';$('cancelVisitEdit').hidden=true;renderHospitalSelectors();updateGross();
 
 }
 
@@ -644,7 +664,7 @@ const records=await all();const record=records.find(x=>x.id===Number(id)&&x.type
 
 editingVisitId=record.id;editingVisitRecord=record;
 
-$('vDate').value=record.date||today();
+$('vDate').value=record.date||today();renderHospitalSelectors(record.hospital||'',$('lHospital').value);
 
 $('vHospital').value=record.hospital||'';
 
@@ -658,21 +678,9 @@ $('detailRows').innerHTML='';const details=Array.isArray(record.details)?record.
 
 if(record.taxRate!==undefined){$('vTaxRate').value=String(record.taxRate);$('vTaxAmount').value=record.taxAmount??0;$('vTaxAmount').dataset.manual='yes';}
 
-else{
+else{const oldSubtotal=details.reduce((s,d)=>s+Number(d.amount||0),0);const oldGross=Number(record.gross??oldSubtotal);$('vTaxRate').value='0';$('vTaxAmount').value=String(Math.max(0,oldGross-oldSubtotal));$('vTaxAmount').dataset.manual='yes';}
 
-const oldSubtotal=details.reduce((s,d)=>s+Number(d.amount||0),0);
-
-const oldGross=Number(record.gross??oldSubtotal);
-
-$('vTaxRate').value='0';$('vTaxAmount').value=String(Math.max(0,oldGross-oldSubtotal));$('vTaxAmount').dataset.manual='yes';
-
-}
-
-updateGross();
-
-if(record.gross!==undefined){$('vGross').value=record.gross;$('vGrossDisplay').textContent=yen(record.gross);}
-
-if(record.paid!==undefined)$('vPaid').value=record.paid;
+updateGross();if(record.gross!==undefined){$('vGross').value=record.gross;$('vGrossDisplay').textContent=yen(record.gross);}if(record.paid!==undefined)$('vPaid').value=record.paid;
 
 $('visitFormTitle').textContent='通院記録を編集';$('visitSaveButton').textContent='修正内容を保存';$('cancelVisitEdit').hidden=false;showTab('visits');$('visitFormTitle').scrollIntoView({behavior:'smooth',block:'start'});
 
@@ -680,15 +688,7 @@ $('visitFormTitle').textContent='通院記録を編集';$('visitSaveButton').tex
 
 };
 
-window.removeRecord=async id=>{
-
-if(!confirm('この記録を削除しますか？'))return;
-
-if(editingVisitId===Number(id))resetVisitForm();
-
-await del(id);await refresh();
-
-};
+window.removeRecord=async id=>{if(!confirm('この記録を削除しますか？'))return;if(editingVisitId===Number(id))resetVisitForm();await del(id);await refresh();};
 
 $('visitForm').addEventListener('submit',async e=>{
 
@@ -696,19 +696,9 @@ e.preventDefault();
 
 try{
 
-const details=getDetails();
+const details=getDetails();if(!details.length||details.some(x=>!x.item||x.unitPrice===null||!Number.isInteger(x.unitPrice)||x.unitPrice<0||!Number.isInteger(x.quantity)||x.quantity<1)){alert('診療項目・単価・1以上の数量を正しく入力してください。');return;}
 
-if(!details.length||details.some(x=>!x.item||x.unitPrice===null||!Number.isInteger(x.unitPrice)||x.unitPrice<0||!Number.isInteger(x.quantity)||x.quantity<1)){alert('診療項目・単価・1以上の数量を正しく入力してください。');return;}
-
-const subtotal=details.reduce((s,x)=>s+Number(x.amount||0),0);
-
-const tax=Math.max(0,Math.round(Number($('vTaxAmount').value||0)));
-
-const gross=subtotal+tax;
-
-const insurer=Number($('vInsurer').value||0);
-
-const paid=$('vPaid').value===''?Math.max(0,gross-insurer):Number($('vPaid').value);
+const subtotal=details.reduce((s,x)=>s+Number(x.amount||0),0);const tax=Math.max(0,Math.round(Number($('vTaxAmount').value||0)));const gross=subtotal+tax;const insurer=Number($('vInsurer').value||0);const paid=$('vPaid').value===''?Math.max(0,gross-insurer):Number($('vPaid').value);
 
 if(!Number.isInteger(tax)||!Number.isInteger(insurer)||!Number.isInteger(paid)||tax<0||insurer<0||paid<0){alert('金額は0以上の整数で入力してください。');return;}
 
@@ -716,7 +706,7 @@ if(insurer+paid!==gross&&!confirm('保険負担額と窓口支払額の合計が
 
 const wasEditing=editingVisitId!==null;const photoFile=$('vPhoto').files[0];const photo=photoFile?await readFile(photoFile):(wasEditing&&editingVisitRecord?editingVisitRecord.photo||'':'');
 
-const record={type:'visit',date:$('vDate').value,hospital:$('vHospital').value.trim(),details,subtotal,taxRate:Number($('vTaxRate').value),taxAmount:tax,gross,insurerPaid:insurer,paid,memo:$('vMemo').value,photo};
+const record={type:'visit',date:$('vDate').value,hospital:$('vHospital').value,details,subtotal,taxRate:Number($('vTaxRate').value),taxAmount:tax,gross,insurerPaid:insurer,paid,memo:$('vMemo').value,photo};
 
 if(wasEditing){record.id=editingVisitId;await put(record);}else{await add(record);}
 
@@ -732,19 +722,35 @@ $('labForm').addEventListener('submit',async e=>{
 
 e.preventDefault();
 
-try{const photo=await readFile($('lPhoto').files[0]);if(!photo){alert('検査結果の画像を選択してください。');return;}await add({type:'lab',date:$('lDate').value,hospital:$('lHospital').value.trim(),photo,memo:$('lMemo').value});$('labForm').reset();$('lDate').value=today();$('lPreview').hidden=true;$('lPreview').removeAttribute('src');await refresh();alert('検査画像を保存しました。');}catch(err){console.error(err);alert('画像を保存できませんでした。別の画像で試してください。');}
+try{const photo=await readFile($('lPhoto').files[0]);if(!photo){alert('検査結果の画像を選択してください。');return;}await add({type:'lab',date:$('lDate').value,hospital:$('lHospital').value,photo,memo:$('lMemo').value});$('labForm').reset();$('lDate').value=today();$('lPreview').hidden=true;$('lPreview').removeAttribute('src');await refresh();alert('検査画像を保存しました。');}catch(err){console.error(err);alert('画像を保存できませんでした。別の画像で試してください。');}
 
 });
 
 $('saveProfile').addEventListener('click',async()=>{
 
-try{if($('pPhoto').files[0])profilePhoto=await readFile($('pPhoto').files[0]);const data={name:$('pName').value,birthday:$('pBirthday').value,sex:$('pSex').value,memo:$('pMemo').value,photo:profilePhoto};localStorage.setItem(PROFILE_KEY,JSON.stringify(data));renderProfile();alert('プロフィールを保存しました。');}catch(e){console.error(e);alert('プロフィールを保存できませんでした。');}
+try{
+
+if($('pPhoto').files[0])profilePhoto=await readFile($('pPhoto').files[0]);
+
+const data={name:$('pName').value,birthday:$('pBirthday').value,sex:$('pSex').value,memo:$('pMemo').value,photo:profilePhoto,hospitals:normalizeHospitals(hospitals)};
+
+saveProfileData(data);hospitals=data.hospitals;renderProfile();alert('プロフィールを保存しました。');
+
+}catch(e){console.error(e);alert('プロフィールを保存できませんでした。');}
 
 });
 
 function renderProfile(){
 
-try{const p=JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}');$('pName').value=p.name||'みかさ';$('pBirthday').value=p.birthday||'';$('pSex').value=p.sex||'男の子';$('pMemo').value=p.memo||'';profilePhoto=p.photo||'';if(profilePhoto){$('pPreview').src=profilePhoto;$('pPreview').hidden=false;$('homeCover').src=profilePhoto;$('homeCover').hidden=false;}else{$('pPreview').hidden=true;$('homeCover').hidden=true;}}catch(e){console.warn(e);}
+try{
+
+const p=loadProfileData();$('pName').value=p.name||'みかさ';$('pBirthday').value=p.birthday||'';$('pSex').value=p.sex||'男の子';$('pMemo').value=p.memo||'';profilePhoto=p.photo||'';hospitals=normalizeHospitals(p.hospitals);
+
+if(profilePhoto){$('pPreview').src=profilePhoto;$('pPreview').hidden=false;$('homeCover').src=profilePhoto;$('homeCover').hidden=false;}else{$('pPreview').hidden=true;$('homeCover').hidden=true;}
+
+renderHospitalList();renderHospitalSelectors();
+
+}catch(e){console.warn(e);}
 
 }
 
@@ -796,9 +802,9 @@ const filter=()=>{const y=sy.value,m=sm.value;const selected=vs.filter(x=>x.date
 
 $('summaryTotals').innerHTML=`<div class="summary-line"><span>税込診療費総額</span><span>${yen(gross)}</span></div><div class="summary-line"><span>うち消費税</span><span>${yen(tax)}</span></div><div class="summary-line"><span>保険会社負担</span><span>${yen(ins)}</span></div><div class="summary-line"><span>窓口支払額</span><span>${yen(paid)}</span></div><p class="hint">対象：${y}年 ${m==='all'?'年間':Number(m)+'月'}</p>`;
 
-const hospitals={},items={};selected.forEach(x=>{hospitals[x.hospital||'病院名未入力']=(hospitals[x.hospital||'病院名未入力']||0)+Number(x.gross||0);(x.details||[]).forEach(d=>{items[d.item]=(items[d.item]||0)+Number(d.amount||0);});});
+const hospitalsTotal={},items={};selected.forEach(x=>{hospitalsTotal[x.hospital||'病院名未入力']=(hospitalsTotal[x.hospital||'病院名未入力']||0)+Number(x.gross||0);(x.details||[]).forEach(d=>{items[d.item]=(items[d.item]||0)+Number(d.amount||0);});});
 
-$('hospitalSummary').innerHTML=Object.keys(hospitals).length?Object.entries(hospitals).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="summary-line"><span>${esc(k)}</span><span>${yen(v)}</span></div>`).join(''):'<div class="empty">該当する記録はありません。</div>';
+$('hospitalSummary').innerHTML=Object.keys(hospitalsTotal).length?Object.entries(hospitalsTotal).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="summary-line"><span>${esc(k)}</span><span>${yen(v)}</span></div>`).join(''):'<div class="empty">該当する記録はありません。</div>';
 
 $('itemSummary').innerHTML=Object.keys(items).length?Object.entries(items).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="summary-line"><span>${esc(k)}</span><span>${yen(v)}</span></div>`).join(''):'<div class="empty">該当する明細はありません。</div>';
 
@@ -816,7 +822,7 @@ const records=await all(),vs=records.filter(x=>x.type==='visit'),ls=records.filt
 
 $('exportBtn').addEventListener('click',async()=>{
 
-try{const data={app:BACKUP_APP,version:2,exportedAt:new Date().toISOString(),records:await all(),profile:localStorage.getItem(PROFILE_KEY)||'{}'};const blob=new Blob([JSON.stringify(data)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mikasa-healthbook-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}catch(e){alert('バックアップを書き出せませんでした。');}
+try{const data={app:BACKUP_APP,version:3,exportedAt:new Date().toISOString(),records:await all(),profile:localStorage.getItem(PROFILE_KEY)||'{}'};const blob=new Blob([JSON.stringify(data)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mikasa-healthbook-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}catch(e){alert('バックアップを書き出せませんでした。');}
 
 });
 
@@ -834,7 +840,7 @@ if(!confirm('みかさのバックアップを現在の記録に追加します�
 
 for(const x of d.records){const copy={...x};delete copy.id;await add(copy);}
 
-if(typeof d.profile==='string')localStorage.setItem(PROFILE_KEY,d.profile);
+if(typeof d.profile==='string'){const importedProfile=JSON.parse(d.profile);if(!importedProfile||typeof importedProfile!=='object'||Array.isArray(importedProfile))throw Error('プロフィールデータが不正です');saveProfileData(d.profile);}
 
 renderProfile();await refresh();alert('みかさのバックアップを復元しました。現在の記録に追加されています。');
 
@@ -850,4 +856,4 @@ e.target.value='';
 
 </body>
 
-</html>
+</html
